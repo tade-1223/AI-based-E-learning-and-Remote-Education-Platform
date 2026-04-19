@@ -1,0 +1,426 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String             @id @default(uuid())
+  email            String             @unique
+  password         String
+  name             String
+  role             UserRole
+  verified         Boolean            @default(false)
+  avatarUrl        String?
+  bio              String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  aiTutorChats            AITutorChat[]
+  certificates            Certificate[]
+  courses                 Course[]           @relation("InstructorCourses")
+  enrollments             Enrollment[]
+  faceProfile             FaceProfile?
+  liveClassChats          LiveClassChat[]
+  liveClassParticipations LiveClassParticipant[]
+  liveClasses             LiveClass[]        @relation("InstructorLiveClasses")
+  messagesReceived        Message[]          @relation("ReceivedMessages")
+  messagesSent            Message[]          @relation("SentMessages")
+  payments                Payment[]
+  progress                LearningProgress[]
+  proctoringLogs          ProctoringLog[]
+  quizAttempts            QuizAttempt[]
+
+  @@map("users")
+}
+
+model Course {
+  id              String             @id @default(uuid())
+  title           String
+  description     String?
+  category        String
+  difficulty      CourseDifficulty
+  price           Decimal            @default(0)
+  published       Boolean            @default(false)
+  archived        Boolean            @default(false)
+  thumbnailUrl    String?
+  enrollmentCount Int                @default(0)
+  averageRating   Decimal?           @default(0)
+  instructorId    String
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  instructor      User               @relation("InstructorCourses", fields: [instructorId], references: [id])
+  certificates    Certificate[]
+  enrollments     Enrollment[]
+  liveClasses     LiveClass[]
+  modules         Module[]
+  payments        Payment[]
+  progress        LearningProgress[]
+  quizzes         Quiz[]
+  recommendations Recommendation[]
+
+  @@map("courses")
+}
+
+model Module {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  orderIndex  Int      @default(0)
+  courseId    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  lessons     Lesson[]
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@map("modules")
+}
+
+model Lesson {
+  id          String             @id @default(uuid())
+  title       String
+  contentType String
+  contentUrl  String?
+  duration    Int?
+  orderIndex  Int                @default(0)
+  moduleId    String
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  progress    LearningProgress[]
+  module      Module             @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@map("lessons")
+}
+
+model Enrollment {
+  id          String           @id @default(uuid())
+  status      EnrollmentStatus @default(active)
+  progress    Decimal          @default(0)
+  completedAt DateTime?
+  studentId   String
+  courseId    String
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  course      Course           @relation(fields: [courseId], references: [id])
+  student     User             @relation(fields: [studentId], references: [id])
+  payments    Payment[]
+
+  @@unique([studentId, courseId])
+  @@map("enrollments")
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  amount        Decimal
+  status        PaymentStatus @default(pending)
+  reference     String?
+  verified      Boolean       @default(false)
+  userId        String
+  courseId      String
+  enrollmentId  String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  accountNumber String?
+  method        PaymentMethod @default(telebirr)
+  phoneNumber   String?
+  course        Course        @relation(fields: [courseId], references: [id])
+  enrollment    Enrollment?   @relation(fields: [enrollmentId], references: [id])
+  user          User          @relation(fields: [userId], references: [id])
+
+  @@map("payments")
+}
+
+model Quiz {
+  id                 String        @id @default(uuid())
+  title              String
+  description        String?
+  maxAttempts        Int           @default(1)
+  passingScore       Decimal       @default(60)
+  proctored          Boolean       @default(false)
+  randomizeQuestions Boolean       @default(false)
+  showResults        Boolean       @default(true)
+  timeLimit          Int?
+  courseId           String
+  moduleId           String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  questions          Question[]
+  attempts           QuizAttempt[]
+  course             Course        @relation(fields: [courseId], references: [id])
+
+  @@map("quizzes")
+}
+
+model Question {
+  id            String       @id @default(uuid())
+  type          QuestionType
+  question      String
+  options       String[]
+  correctAnswer String
+  points        Int          @default(1)
+  orderIndex    Int          @default(0)
+  quizId        String
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  answers       Answer[]
+  quiz          Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@map("questions")
+}
+
+model QuizAttempt {
+  id          String    @id @default(uuid())
+  score       Decimal?
+  startedAt   DateTime  @default(now())
+  submittedAt DateTime?
+  proctorLogs Json?
+  studentId   String
+  quizId      String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  answers     Answer[]
+  quiz        Quiz      @relation(fields: [quizId], references: [id])
+  student     User      @relation(fields: [studentId], references: [id])
+
+  @@map("quiz_attempts")
+}
+
+model Answer {
+  id         String      @id @default(uuid())
+  answer     String
+  isCorrect  Boolean?
+  points     Int         @default(0)
+  questionId String
+  attemptId  String
+  createdAt  DateTime    @default(now())
+  attempt    QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question   Question    @relation(fields: [questionId], references: [id])
+
+  @@map("answers")
+}
+
+model LearningProgress {
+  id             String   @id @default(uuid())
+  completed      Boolean  @default(false)
+  watchTime      Int      @default(0)
+  lastAccessedAt DateTime @default(now())
+  studentId      String
+  courseId       String
+  lessonId       String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  course         Course   @relation(fields: [courseId], references: [id])
+  lesson         Lesson   @relation(fields: [lessonId], references: [id])
+  student        User     @relation(fields: [studentId], references: [id])
+
+  @@unique([studentId, lessonId])
+  @@map("learning_progress")
+}
+
+model Message {
+  id         String   @id @default(uuid())
+  content    String
+  read       Boolean  @default(false)
+  senderId   String
+  receiverId String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  receiver   User     @relation("ReceivedMessages", fields: [receiverId], references: [id])
+  sender     User     @relation("SentMessages", fields: [senderId], references: [id])
+
+  @@map("messages")
+}
+
+model ProctoringLog {
+  id        String   @id @default(uuid())
+  eventType String
+  timestamp DateTime @default(now())
+  details   Json?
+  studentId String
+  createdAt DateTime @default(now())
+  student   User     @relation(fields: [studentId], references: [id])
+
+  @@map("proctoring_logs")
+}
+
+model AITutorChat {
+  id        String   @id @default(uuid())
+  message   String
+  response  String?
+  context   String[]
+  studentId String
+  courseId  String?
+  createdAt DateTime @default(now())
+  student   User     @relation(fields: [studentId], references: [id])
+
+  @@map("ai_tutor_chats")
+}
+
+model Recommendation {
+  id        String   @id @default(uuid())
+  reason    String
+  score     Decimal
+  clicked   Boolean  @default(false)
+  courseId  String
+  createdAt DateTime @default(now())
+  course    Course   @relation(fields: [courseId], references: [id])
+
+  @@map("recommendations")
+}
+
+model SystemLog {
+  id        String   @id @default(uuid())
+  action    String
+  userId    String?
+  details   Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@map("system_logs")
+}
+
+model SystemSettings {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       Json
+  description String?
+  updatedAt   DateTime @updatedAt
+  updatedBy   String?
+
+  @@map("system_settings")
+}
+
+model FaceProfile {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  faceData  String
+  imageUrl  String?
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("face_profiles")
+}
+
+enum UserRole {
+  student
+  instructor
+  admin
+}
+
+enum CourseDifficulty {
+  beginner
+  intermediate
+  advanced
+}
+
+enum EnrollmentStatus {
+  active
+  completed
+  dropped
+}
+
+enum PaymentStatus {
+  pending
+  completed
+  failed
+  refunded
+}
+
+model Certificate {
+  id        String   @id @default(uuid())
+  userId    String
+  courseId  String
+  issuedAt  DateTime @default(now())
+  pdfUrl    String
+  template  String   @default("default")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@map("certificates")
+}
+
+model LiveClass {
+  id              String          @id @default(uuid())
+  title           String
+  description     String?
+  roomId          String          @unique
+  status          LiveClassStatus @default(scheduled)
+  scheduledAt     DateTime?
+  startedAt       DateTime?
+  endedAt         DateTime?
+  maxParticipants Int             @default(100)
+  allowChat       Boolean         @default(true)
+  recordSession   Boolean         @default(false)
+  recordingUrl    String?
+  instructorId    String
+  courseId        String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  instructor      User            @relation("InstructorLiveClasses", fields: [instructorId], references: [id])
+  course          Course?         @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  participants    LiveClassParticipant[]
+  chats           LiveClassChat[]
+
+  @@map("live_classes")
+}
+
+model LiveClassParticipant {
+  id              String    @id @default(uuid())
+  joinedAt        DateTime  @default(now())
+  leftAt          DateTime?
+  isAudioOn       Boolean   @default(true)
+  isVideoOn       Boolean   @default(true)
+  isScreenSharing Boolean   @default(false)
+  userId          String
+  liveClassId     String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  liveClass       LiveClass @relation(fields: [liveClassId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, liveClassId])
+  @@map("live_class_participants")
+}
+
+model LiveClassChat {
+  id          String          @id @default(uuid())
+  message     String
+  messageType ChatMessageType @default(text)
+  senderId    String
+  liveClassId String
+  createdAt   DateTime        @default(now())
+  sender      User            @relation(fields: [senderId], references: [id])
+  liveClass   LiveClass       @relation(fields: [liveClassId], references: [id], onDelete: Cascade)
+
+  @@map("live_class_chats")
+}
+
+enum LiveClassStatus {
+  scheduled
+  live
+  ended
+  cancelled
+}
+
+enum ChatMessageType {
+  text
+  file
+  emoji
+}
+
+enum QuestionType {
+  multiple_choice
+  true_false
+  short_answer
+  essay
+}
+
+enum PaymentMethod {
+  telebirr
+  cbe
+  card
+}
